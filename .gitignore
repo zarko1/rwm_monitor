@@ -1,4 +1,5 @@
 venv
+rwm.lock
 log/*
 data/*
 web/data/*

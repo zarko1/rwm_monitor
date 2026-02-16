@@ -19,9 +19,9 @@
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
             background: white;
             min-height: 100vh;
-            padding: 0rem;
+            padding: 0rem 1rem 1rem 0rem;
         }
-        
+
         h1 {
             color: #333;
             margin-bottom: 1.5rem;
@@ -53,11 +53,12 @@
         
         .chart-container {
             position: relative;
-            height: 400px;
+            height: 350px;
             margin-top: 2rem;
+	    margin-left: 0.5rem;
             background: #f8f9fa;
             border-radius: 8px;
-            padding: 1rem;
+            padding: 0.5rem;
         }
         
         .chart-title {
@@ -87,6 +88,7 @@
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 1rem;
             margin-top: 1rem;
+	    margin-bottom: 0rem;
             width: 100%;
         }
         
@@ -209,9 +211,9 @@
         async function checkForUpdates() {
             console.log('Checking for updates...');
             allDatasets.length = 0;
-            await loadData("last_event.csv", processAndPlotData);
-            await loadData("summary.csv", processAndPlotSummary);
-            if (fileUpdated["last_event.csv"] || fileUpdated["summary.csv"]) {
+            await loadData("./data/last_event.csv", processAndPlotData);
+            await loadData("./data/summary.csv", processAndPlotSummary);
+            if (fileUpdated["./data/last_event.csv"] || fileUpdated["./data/summary.csv"]) {
                 console.log('Data updated, re-plotting charts...');
                 plotData();
                 updateStats();  
@@ -677,6 +679,9 @@
                                 font: {
                                     size: 12,
                                     weight: 'bold'
+                                },
+				padding: {
+                                    bottom: isTime ? 5 : 25
                                 }
                             },
                             min: isTime ? new Date(Date.now() - getTimeWindow()) : undefined, // Show only the last selected time window
