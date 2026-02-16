@@ -3,8 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CSV Data Plotter</title>
+    <title>BNB RWM and MWR</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns" defer></script>
     <style>
         * {
             margin: 0;
@@ -14,18 +17,9 @@
         
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            padding: 2rem;
-        }
-        
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
             background: white;
-            border-radius: 12px;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-            padding: 2rem;
+            min-height: 100vh;
+            padding: 0rem;
         }
         
         h1 {
@@ -34,60 +28,44 @@
             text-align: center;
         }
         
-        .upload-section {
-            background: #f8f9fa;
-            border: 2px dashed #667eea;
-            border-radius: 8px;
-            padding: 2rem;
-            text-align: center;
-            margin-bottom: 2rem;
-            transition: all 0.3s ease;
-        }
-        
-        .upload-section:hover {
-            border-color: #764ba2;
-            background: #f0f1ff;
-        }
-        
-        .file-input-wrapper {
-            position: relative;
-            display: inline-block;
-        }
-        
-        input[type="file"] {
-            position: absolute;
-            opacity: 0;
-            width: 100%;
-            height: 100%;
-            cursor: pointer;
-        }
-        
-        .file-input-button {
+        .pause-button {
+            margin-top: 1.425rem;
+            margin-bottom: 1.425rem;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
-            padding: 0.75rem 2rem;
+            padding: 0.5rem 0.5rem;
+            border: none;
             border-radius: 6px;
             font-size: 1rem;
             font-weight: 600;
             cursor: pointer;
-            transition: transform 0.2s ease;
-            display: inline-block;
+            transition: all 0.2s ease;
         }
         
-        .file-input-button:hover {
+        .pause-button:hover {
             transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
         }
         
-        .file-name {
-            margin-top: 1rem;
-            color: #666;
-            font-size: 0.9rem;
+        .pause-button.paused {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
         }
         
         .chart-container {
             position: relative;
-            height: 500px;
+            height: 400px;
             margin-top: 2rem;
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        
+        .chart-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 0.5rem;
+            text-align: center;
         }
         
         .info {
@@ -109,11 +87,12 @@
             grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
             gap: 1rem;
             margin-top: 1rem;
+            width: 100%;
         }
         
         .stat-card {
             background: #f8f9fa;
-            padding: 1rem;
+            padding: 0.5rem;
             border-radius: 6px;
             text-align: center;
         }
@@ -121,96 +100,90 @@
         .stat-label {
             color: #666;
             font-size: 0.85rem;
-            margin-bottom: 0.5rem;
         }
         
         .stat-value {
             color: #333;
             font-size: 1.5rem;
             font-weight: 600;
+            margin-bottom: 1.5rem;
         }
+
+        .flex-container {
+            display: flex; /* Makes children sit side by side by default */
+            gap: 20px;     /* Adds space between the divs */
+        }
+
+        .flex-child {
+            flex: 1;       /* Distributes available space equally */
+            /* Add other styling like borders, padding, etc. */
+        }
+
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>📊 CSV Data Plotter (Auto-Loading)</h1>
-        
-        <div class="info">
-            <p><strong>Instructions:</strong></p>
-            <p>• The page will automatically load and monitor "test_data.csv" (updates every 2 seconds)</p>
-            <p>• Or manually upload any CSV file with numeric values (one per line or comma-separated)</p>
-            <p>• X-axis will be automatically calculated as index × 0.16</p>
-            <p>• Y-axis will display your data values</p>
-        </div>
-        
-        <div class="upload-section">
-            <div class="file-input-wrapper">
-                <div class="file-input-button">Choose CSV File</div>
-                <input type="file" id="csvFile" accept=".csv,.txt">
-            </div>
-            <div class="file-name" id="fileName">No file selected</div>
-        </div>
-        
-        <div id="statsSection" style="display: none;">
-            <div class="stats">
-                <div class="stat-card">
-                    <div class="stat-label">Data Points</div>
-                    <div class="stat-value" id="dataPoints">-</div>
+    <div id="statsSection" style="display: none;">
+        <div class="flex-container">
+            <div class="flex-child" style="flex-grow: 2;">
+                <div class="stats">
+                    <div class="stat-card">
+                        <button id="pauseButton" class="pause-button">⏸ Pause Auto-Update</button>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Number of Peaks</div> 
+                        <div class="stat-value" id="nPeaks">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Average Bunch to Bunch Δt</div> 
+                        <div class="stat-value" id="deltaT">-</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-label">Average Fitted Bunch Width</div> 
+                        <div class="stat-value" id="bunchWidth">-</div>
+                    </div>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-label">Min Value</div>
-                    <div class="stat-value" id="minValue">-</div>
+            </div>  
+            <div class="flex-child">
+                <div class="stats">
+                    <div class="stat-card">
+                        <button id="buttonWeek" class="pause-button">Week</button>
+                   
+                        <button id="buttonDay" class="pause-button">Day</button>
+                 
+                        <button id="button2Hour" class="pause-button paused">2 Hours</button>
+            
+                        <button id="buttonHour" class="pause-button">1 Hour</button>
+                    </div>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-label">Max Value</div>
-                    <div class="stat-value" id="maxValue">-</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-label">Average</div>
-                    <div class="stat-value" id="avgValue">-</div>
-                </div>
-            </div>
+            </div> 
         </div>
-        
-        <div class="chart-container">
-            <canvas id="dataChart"></canvas>
-        </div>
+    </div>
+    <div class="flex-container">
+        <div class="flex-child" id="chartsRWM" style="flex-grow: 2;"></div>
+        <div class="flex-child" id="chartsTimeBW"></div>        
+    </div>
+    <div class="flex-container">
+        <div class="flex-child" id="chartsM875H"></div>
+        <div class="flex-child" id="chartsM875V"></div>
+        <div class="flex-child" id="chartsTimeMWR1"></div>
+    </div>
+    <div class="flex-container">
+        <div class="flex-child" id="chartsM876H"></div>
+        <div class="flex-child" id="chartsM876V"></div>
+        <div class="flex-child" id="chartsTimeMWR2"></div>
     </div>
 
     <script>
-        let chart = null;
-        let lastFileContent = null;
+        let charts = [];
+        let allDatasets = [];
+        let lastFileContent = {};
         let checkInterval = null;
-
-        function handleFileUpload(event) {
-            const file = event.target.files[0];
-            if (!file) {
-                console.log('No file selected');
-                return;
-            }
-            
-            console.log('File selected:', file.name);
-            document.getElementById('fileName').textContent = file.name;
-            
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                console.log('File loaded successfully');
-                const csvData = e.target.result;
-                console.log('CSV data:', csvData.substring(0, 100)); // Log first 100 chars
-                processAndPlotData(csvData);
-            };
-            reader.onerror = function(e) {
-                console.error('Error reading file:', e);
-                alert('Error reading file. Please try again.');
-            };
-            reader.readAsText(file);
-        }
-        
-        // Function to load test_data.csv automatically
-        async function loadTestData() {
+        let fileUpdated = {};
+        // Function to load last_event.csv
+        async function loadData(fileName, callBackFunction) {
             try {
-                console.log('Loading test_data.csv...');
-                const response = await fetch('test_data.csv');
+                console.log('Loading file:', fileName);
+                const response = await fetch(fileName);
                 
                 if (!response.ok) {
                     throw new Error(`HTTP error! status: ${response.status}`);
@@ -219,32 +192,43 @@
                 const csvData = await response.text();
                 
                 // Check if content has changed
-                if (csvData !== lastFileContent) {
+                if (csvData !== lastFileContent[fileName]) {
                     console.log('File content changed or first load, updating chart...');
-                    lastFileContent = csvData;
-                    document.getElementById('fileName').textContent = 'test_data.csv (auto-loaded)';
-                    processAndPlotData(csvData);
+                    lastFileContent[fileName] = csvData;
+                    fileUpdated[fileName] = true;
+                    callBackFunction(csvData);
                 } else {
+                    fileUpdated[fileName] = false;
                     console.log('File content unchanged');
                 }
             } catch (error) {
-                console.error('Error loading test_data.csv:', error);
-                document.getElementById('fileName').textContent = 'test_data.csv not found - please upload a file';
+                console.error('Error loading ' + fileName + ':', error);
             }
         }
         
-        // Start checking for file changes every 2 seconds
+        async function checkForUpdates() {
+            console.log('Checking for updates...');
+            allDatasets.length = 0;
+            await loadData("last_event.csv", processAndPlotData);
+            await loadData("summary.csv", processAndPlotSummary);
+            if (fileUpdated["last_event.csv"] || fileUpdated["summary.csv"]) {
+                console.log('Data updated, re-plotting charts...');
+                plotData();
+                updateStats();  
+            } else {
+                console.log('No updates found, charts remain unchanged');
+            }
+        }
+
+        // Start checking for file changes every 10 seconds
         function startAutoReload() {
             if (checkInterval) {
                 clearInterval(checkInterval);
             }
-            
-            // Load immediately
-            loadTestData();
-            
-            // Then check every 2 seconds
-            checkInterval = setInterval(loadTestData, 2000);
-            console.log('Auto-reload started (checking every 2 seconds)');
+            checkForUpdates();         
+            // Then check every 10 seconds
+            checkInterval = setInterval(checkForUpdates, 10000);
+            console.log('Auto-reload started (checking every 10 seconds)');
         }
         
         // Stop auto-reload
@@ -257,124 +241,446 @@
         }
         
         // Also add event listener when page loads
-        document.addEventListener('DOMContentLoaded', function() {
-            const fileInput = document.getElementById('csvFile');
-            fileInput.addEventListener('change', handleFileUpload);
+        document.addEventListener('DOMContentLoaded', function() {            
+            // Add pause/resume button listener
+            const pauseButton = document.getElementById('pauseButton');
+            let isPaused = false;
             
-            // Automatically load test_data.csv on page load
+            pauseButton.addEventListener('click', function() {
+                isPaused = !isPaused;
+                if (isPaused) {
+                    stopAutoReload();
+                    pauseButton.textContent = '▶ Resume Auto-Update';
+                    pauseButton.classList.add('paused');
+                    console.log('Auto-update paused');
+                } else {
+                    startAutoReload();
+                    pauseButton.textContent = '⏸ Pause Auto-Update';
+                    pauseButton.classList.remove('paused');
+                    console.log('Auto-update resumed');
+                }
+            });
+            
+            // Automatically load last_event.csv on page load
             startAutoReload();
-        });
 
+            let buttonList=["Week","Day","2Hour","Hour"];
+            buttonList.forEach(button=>{
+                const element=document.getElementById('button'+button);
+                element.addEventListener('click', function() { 
+                    buttonList.forEach(bttn=>{
+                        const el=document.getElementById('button'+bttn);
+                        el.classList.remove("paused");
+                    });
+                    element.classList.add("paused");
+                    console.log(`Button "${button}" clicked`);
+                    plotData();
+                    // Implement your logic for handling the button click here
+                });
+            });
+        });
+        function getTimeWindow() {
+            const buttonList=["Week","Day","2Hour","Hour"];
+            const msec=[7*24*3600*1000, 24*3600*1000, 2*3600*1000, 3600*1000];
+            let ii=0;
+            buttonList.forEach((button, idx)=>{
+                const element=document.getElementById('button'+button);
+                if (element.classList.contains("paused")) {
+                    console.log(`Current time window: ${button} `,idx,msec[idx]);
+                    ii=idx;
+                }
+            });
+            return msec[ii];
+        }
+
+        function processAndPlotSummary(csvSummary) {
+            console.log('Processing CSV summary data...');
+            
+            // Parse CSV data - each row is a separate dataset
+            let lines = csvSummary.trim().split(/\r?\n/);
+            console.log('Number of lines:', lines.length);
+            
+            let header = null;
+            let myMap = null;
+            lines.forEach((line, lineIdx) => {
+                if (!line.trim()) return; // Skip empty lines
+                if (lineIdx === 0) {
+                    header = line.split(',').map(v => v.trim());
+                    myMap = new Map(header.map(key => [key, []]));
+                    console.log("map:", myMap);
+                    console.log('CSV Header:', header);
+                    return;
+                } else {
+                    let values = line.split(',').map(v => v.trim());
+                    if (values.length !== header.length) {
+                        console.log('Skipping line with mismatched column count:', line);
+                        console.log('Expected columns:', header.length, 'but got:', values.length);
+                        return;
+                    }
+                    values.forEach((value, idx) => {
+                        const key = header[idx];
+                        if (key === "tstamp") {
+                            myMap.get(key).push(new Date(value));
+                        } else {
+                            const num = parseFloat(value);
+                            if (!isNaN(num)) {
+                                myMap.get(key).push(num);
+                            } else {
+                                console.log(`Non-numeric value for key "${key}" in line:`, line);
+                            }       
+                        }
+                    });
+                }
+            });
+            //make rwm time plot
+            const dataPoints = myMap.get("tstamp").map((x, i) => ({ x: x, y: myMap.get("bwidth")[i] }));
+            let datasets = [{
+                label: "Bunch Width",
+                data: dataPoints,
+                    //borderColor: color,
+                    //backgroundColor: color + '20',
+                borderWidth: 2,
+                pointRadius: 2,
+                pointHoverRadius: 5,
+                    //pointBackgroundColor: color,
+                type: 'scatter',
+                tension: 0.1,
+                fill: false
+            }];
+            
+            let mwrMean=["m875hm","m875vm","m876hm","m876vm"];
+            let datasetsMWRMean=[];
+            mwrMean.forEach((dev, idx) => {
+                // Generate a color for this dataset
+                const color = getColor(idx);
+                datasetsMWRMean.push({
+                    label: `${dev}`,
+                    data: myMap.get("tstamp").map((x, i) => ({ x: x, y: myMap.get(dev)[i] })),
+                    borderColor: color,
+                    backgroundColor: color + '20',
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    type: 'scatter',
+                    tension: 0.1,
+                    fill: false
+                });
+            });
+            let mwrStdDev=["m875hs","m875vs","m876hs","m876vs"];
+            let datasetsMWRStd=[];
+            mwrStdDev.forEach((dev, idx) => {
+                // Generate a color for this dataset
+                const color = getColor(idx);
+                datasetsMWRStd.push({
+                    label: `${dev}`,
+                    data: myMap.get("tstamp").map((x, i) => ({ x: x, y: myMap.get(dev)[i] })),
+                    borderColor: color,
+                    backgroundColor: color + '20',
+                    borderWidth: 2,
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    type: 'scatter',
+                    tension: 0.1,
+                    fill: false
+                });
+            });
+
+            allDatasets.push({
+                label: "TimeBW",
+                datasets: datasets,
+                values: dataPoints
+            });
+            allDatasets.push({
+                label: "TimeMWR1",
+                datasets: datasetsMWRMean,
+                values: dataPoints 
+            })
+                allDatasets.push({
+                label: "TimeMWR2",
+                datasets: datasetsMWRStd,
+                values: dataPoints 
+            })
+            console.log("Summary dataset added to allDatasets:", allDatasets.length);
+        }
+        
         function processAndPlotData(csvData) {
             console.log('Processing CSV data...');
             
-            // Parse CSV data - handle both comma-separated and newline-separated values
-            let values = [];
-            
-            // First, try splitting by newlines
+            // Parse CSV data - each row is a separate dataset
             let lines = csvData.trim().split(/\r?\n/);
             console.log('Number of lines:', lines.length);
             
-            lines.forEach((line, idx) => {
-                // Split each line by comma and process each value
-                let lineValues = line.split(',').map(v => v.trim()).filter(v => v !== '');
-                lineValues.forEach(val => {
-                    let num = parseFloat(val);
+            lines.forEach((line, lineIdx) => {
+                if (!line.trim()) return; // Skip empty lines
+                
+                let values = line.split(',').map(v => v.trim());
+                
+                if (values.length < 2) {
+                    console.log('Skipping line with insufficient data:', line);
+                    return;
+                }
+                
+                // First value is the y-axis title/label
+                let label = values[0];
+                let tstamp = new Date(values[1]);
+                let fitPars={
+                    amp: parseFloat(values[values.length-4]),
+                    mu: parseFloat(values[values.length-3]),
+                    sigma: parseFloat(values[values.length-2]),
+                    off: parseFloat(values[values.length-1])
+                };
+
+                // Rest are numeric values
+                let numericValues = [];
+                for (let i = 2; i < values.length-4; i++) {
+                    let num = parseFloat(values[i]);
                     if (!isNaN(num)) {
-                        values.push(num);
-                    } else {
-                        console.log('Skipping non-numeric value:', val);
+                        numericValues.push(num);
                     }
+                }
+                
+                if (numericValues.length === 0) {
+                    console.log('No numeric values found in line:', line);
+                    return;
+                }
+                
+                console.log(`Dataset "${label}": ${numericValues.length} values`);
+                
+                let xValues = numericValues.map((_, index) => index/2.-11.75);
+                let isRWM = label.includes('RWM');
+                if (isRWM) {
+                    // Create x-axis values (index * 0.16)
+                    xValues = numericValues.map((_, index) => index * 0.16);
+                } 
+                // Create data points
+                const dataPoints = xValues.map((x, i) => ({ x: x, y: numericValues[i] }));
+                
+                // Generate a color for this dataset
+                const color = getColor(lineIdx);
+                
+                let datasets = [{
+                    label: label,
+                    data: dataPoints,
+                    fitPars: fitPars,
+                    borderColor: color,
+                    backgroundColor: color + '20',
+                    borderWidth: 2,
+                    pointRadius: isRWM ? 0 : 2, // Hide points for RWM datasets
+                    showLine: isRWM ? true : false, // Show line only for non-RWM datasets
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: color,
+                    tension: 0.1,
+                    fill: false
+                }];
+                
+                // Check if label contains "M87" and add Gaussian fit
+                let hasGaussianFit = false;
+                if (label.includes('M87')) {
+                    console.log(`Adding Gaussian fit for "${label}"`);
+                    //const gaussianFit = fitGaussianPlusOffset(xValues, numericValues);
+                    const numPoints = 100;
+                    const fitPoints = [];
+                    const xMin = Math.min(...xValues);
+                    const xMax = Math.max(...xValues);
+                    for (let i = 0; i < numPoints; i++) {
+                        const x = xMin + (xMax - xMin) * i / (numPoints - 1);
+                        const y = fitPars.amp * Math.exp(-Math.pow(x - fitPars.mu, 2) / (2 * Math.pow(fitPars.sigma, 2))) + fitPars.off;
+                        fitPoints.push({ x: x, y: y });
+                    }                 
+                    hasGaussianFit = true;
+                    datasets.push({
+                        label: `Gaussian Fit (μ=${fitPars.mu.toFixed(2)}, σ=${fitPars.sigma.toFixed(2)})`,
+                        data: fitPoints,
+                        fitPars: fitPars,
+                        borderColor: color,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        pointRadius: 0,
+                        tension: 0.4,
+                        fill: false
+                    });                   
+                }
+                
+                allDatasets.push({
+                    label: label,
+                    tstamp: tstamp,
+                    datasets: datasets,
+                    fitPars: fitPars,
+                    values: numericValues,
+                    hasGaussianFit: hasGaussianFit,
+                    color: color
                 });
             });
-            
-            console.log('Parsed values:', values);
-            console.log('Total values found:', values.length);
-            
-            if (values.length === 0) {
-                alert('No valid numeric data found in the CSV file. Please check your file format.');
-                return;
+            console.log("All datasets processed and added to allDatasets:", allDatasets.length);
+        }
+        
+        function plotData() {
+            // If charts don't exist yet, create them
+            console.log("Check if charts exist:", charts);
+            console.log("All datasets to plot:", allDatasets.length);
+            if (charts.length === 0) {
+                allDatasets.forEach((datasetInfo, idx) => {
+                    createChart(datasetInfo, idx);
+                });
+            } else {
+                // Update existing charts with new data
+                allDatasets.forEach((datasetInfo, idx) => {
+                    console.log(`Updating chart for dataset "${datasetInfo.label}" (index ${idx})`);
+                    console.log('Charts length:', charts.length, 'Dataset index:', idx);
+                    if (idx < charts.length) {
+                        updateChart(charts[idx], datasetInfo, idx);
+                    } else {
+                        // If there are more datasets than charts, create new ones
+                        createChart(datasetInfo, idx);
+                    }
+                });
+                
+                while (charts.length > allDatasets.length) {
+                    const chart = charts.pop();
+                    chart.destroy();
+                    const container = document.getElementById(`chart-container-${charts.length}`);
+                    if (container) {
+                        container.remove();
+                    }
+                }
             }
-            
-            // Create x-axis values (index * 0.16)
-            const xValues = values.map((_, index) => index * 0.16);
-            
-            // Update statistics
-            updateStats(values);
-            
-            // Plot the data
-            plotChart(xValues, values);
-            
-            console.log('Chart created successfully');
+            console.log('Charts updated successfully');
         }
 
-        function updateStats(values) {
-            const min = Math.min(...values);
-            const max = Math.max(...values);
-            const avg = values.reduce((a, b) => a + b, 0) / values.length;
-            
-            document.getElementById('dataPoints').textContent = values.length;
-            document.getElementById('minValue').textContent = min.toFixed(2);
-            document.getElementById('maxValue').textContent = max.toFixed(2);
-            document.getElementById('avgValue').textContent = avg.toFixed(2);
-            document.getElementById('statsSection').style.display = 'block';
+        // Function to generate colors for different datasets
+        function getColor(index) {
+            const colors = [
+                '#667eea',
+                '#f093fb',
+                '#4facfe',
+                '#43e97b',
+                '#fa709a',
+                '#fee140',
+                '#30cfd0',
+                '#a8edea',
+                '#ff6b6b',
+                '#4ecdc4'
+            ];
+            return colors[index % colors.length];
         }
 
-        function plotChart(xValues, yValues) {
-            const ctx = document.getElementById('dataChart').getContext('2d');
+        // Function to update an existing chart with new data
+        function updateChart(chart, datasetInfo, index) {
+            console.log(`Updating chart ${index}: ${datasetInfo.label}`);
             
-            // Destroy existing chart if it exists
-            if (chart) {
-                chart.destroy();
+            // Update the chart title
+            const titleDiv = document.getElementById(`chart-container-${index}`).querySelector('.chart-title');
+            titleDiv.textContent = "";
+            if (datasetInfo.hasGaussianFit) {
+                titleDiv.textContent += datasetInfo.label + ` (Fit: μ=${datasetInfo.fitPars.mu.toFixed(2)}, σ=${datasetInfo.fitPars.sigma.toFixed(2)})`;
+            } else if (datasetInfo.label.includes('RWM')) {
+                titleDiv.textContent += datasetInfo.label + " "+datasetInfo.tstamp.toLocaleString();
+            }
+            const isRWM = datasetInfo.label.includes('RWM');
+            const isTime = datasetInfo.label.includes('Time');    
+            
+            const xScale = chart.options.scales.x;
+            if (isTime) {
+                console.log('Updating x-axis range for Time plot');
+                console.log(datasetInfo);
+                xScale.max = datasetInfo.datasets[0].data[datasetInfo.datasets[0].data.length - 1].x;
+                xScale.min = new Date(xScale.max - getTimeWindow());
+                console.log('time window (ms):', getTimeWindow());
+                console.log('New x-axis range:', xScale.min, xScale.max);
+            } 
+            // Update chart data
+            chart.data.datasets = datasetInfo.datasets;
+
+            // Update the chart
+            chart.update('none'); // 'none' mode = no animation for faster updates
+        }
+        
+        // Function to create a single chart
+        function createChart(datasetInfo, index) {
+            console.log('Creating chart ${index}:'+'charts'+datasetInfo.label);
+            const container = document.getElementById('charts'+datasetInfo.label);
+            
+            // Create chart container div
+            const chartDiv = document.createElement('div');
+            chartDiv.className = 'chart-container';
+            chartDiv.id = `chart-container-${index}`;
+            
+            // Check if this is an RWM plot or Time plot
+            const isRWM = datasetInfo.label.includes('RWM');
+            const isTime = datasetInfo.label.includes('Time');  
+
+            // Create title
+            const titleDiv = document.createElement('div');
+            titleDiv.className = 'chart-title';
+            titleDiv.textContent = "";
+            if (datasetInfo.hasGaussianFit) {
+                titleDiv.textContent += datasetInfo.label + ` (Fit: μ=${datasetInfo.fitPars.mu.toFixed(2)}, σ=${datasetInfo.fitPars.sigma.toFixed(2)})`;
+            } else if (isRWM) {
+                titleDiv.textContent += datasetInfo.label + ` ${new Date(datasetInfo.tstamp).toLocaleString()}`;
             }
             
-            // Create data points
-            const data = xValues.map((x, i) => ({ x: x, y: yValues[i] }));
+            // Create canvas
+            const canvas = document.createElement('canvas');
+            canvas.id = `chart-${index}`;
             
-            chart = new Chart(ctx, {
+            chartDiv.appendChild(titleDiv);
+            chartDiv.appendChild(canvas);
+            container.appendChild(chartDiv);
+            
+            // Configure zoom/pan options for RWM plots
+            const zoomOptions = isRWM || isTime ? {
+                zoom: {
+                    wheel: {
+                        enabled: true,
+                    },
+                    pinch: {
+                        enabled: true
+                    },
+                    mode: 'x',
+                },
+                overScaleMode: 'y',
+                pan: {
+                    enabled: true,
+                    mode: 'xy',
+                },
+                limits: {
+                    x: {min: 'original', max: 'original'},
+                    y: {min: 'original', max: 'original'}
+                }
+            } : {};
+            
+            const chartOptions={
                 type: 'line',
                 data: {
-                    datasets: [{
-                        label: 'Data Values',
-                        data: data,
-                        borderColor: '#667eea',
-                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
-                        borderWidth: 2,
-                        pointRadius: 0,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: '#667eea',
-                        tension: 0.1,
-                        fill: true
-                    }]
+                    datasets: datasetInfo.datasets
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     plugins: {
                         legend: {
-                            display: true,
+                            display: datasetInfo.hasGaussianFit,
                             position: 'top',
                         },
                         title: {
-                            display: true,
-                            text: 'CSV Data Visualization',
-                            font: {
-                                size: 16,
-                                weight: 'bold'
-                            }
-                        }
+                            display: false
+                        },
+                        zoom: zoomOptions
                     },
                     scales: {
                         x: {
-                            type: 'linear',
+                            type: isTime ? 'time' : 'linear',
                             title: {
                                 display: true,
-                                text: 'Time (ns)',
+                                text: isRWM ? 'Time (ns)' : isTime ? 'Time' : 'Wire position (mm)',
                                 font: {
-                                    size: 14,
+                                    size: 12,
                                     weight: 'bold'
                                 }
                             },
+                            min: isTime ? new Date(Date.now() - getTimeWindow()) : undefined, // Show only the last selected time window
+                            max: isTime ? new Date() : undefined, // Up to the current time
                             grid: {
                                 color: 'rgba(0, 0, 0, 0.05)'
                             }
@@ -382,9 +688,9 @@
                         y: {
                             title: {
                                 display: true,
-                                text: 'Value',
+                                text: datasetInfo.label,
                                 font: {
-                                    size: 14,
+                                    size: 12,
                                     weight: 'bold'
                                 }
                             },
@@ -394,11 +700,54 @@
                         }
                     },
                     interaction: {
-                        intersect: true,
+                        intersect: false,
                         mode: 'index'
                     }
                 }
+            };
+
+            if (isTime) {
+                if (datasetInfo.label.includes('BW')) {
+                    chartOptions.options.scales.y.title.text = 'Bunch Width (ns)';
+                    chartOptions.options.scales.y.min = 0;
+                    chartOptions.options.scales.y.max = 2;
+                } else if (datasetInfo.label.includes('MWR1')) {
+                    chartOptions.options.scales.y.title.text = 'MWR Mean (mm)';
+                } else if (datasetInfo.label.includes('MWR2')) {
+                    chartOptions.options.scales.y.title.text = 'MWR Std Dev (mm)';
+                }
+            }
+            
+            // Create the chart
+            const ctx = canvas.getContext('2d');
+            const chart = new Chart(ctx, chartOptions);
+            
+            // Add double-click to reset zoom for RWM plots
+            if (isRWM || isTime) {
+                canvas.addEventListener('dblclick', function() {
+                    chart.resetZoom();
+                });
+            }
+            
+            charts.push(chart);
+            console.log("Pushing new chart to charts array:", chart);
+        }
+        
+        function updateStats() {
+            let npeaks=0, meanw=0, sigmaw=0, dt=0;
+            allDatasets.forEach(datasetInfo => {
+                if (datasetInfo.label.includes('RWM')) {
+                    npeaks=datasetInfo.fitPars.amp;
+                    meanw=datasetInfo.fitPars.mu;
+                    sigmaw=datasetInfo.fitPars.sigma;
+                    dt=datasetInfo.fitPars.off;
+                }
             });
+            
+            document.getElementById('nPeaks').textContent = npeaks.toFixed(0);
+            document.getElementById('deltaT').textContent = dt.toFixed(2);
+            document.getElementById('bunchWidth').textContent = meanw.toFixed(2) + " ± " + sigmaw.toFixed(2);
+            document.getElementById('statsSection').style.display = 'block';
         }
     </script>
 </body>
