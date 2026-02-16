@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Data Plotter</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 2rem;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 2rem;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+        
+        .upload-section {
+            background: #f8f9fa;
+            border: 2px dashed #667eea;
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            margin-bottom: 2rem;
+            transition: all 0.3s ease;
+        }
+        
+        .upload-section:hover {
+            border-color: #764ba2;
+            background: #f0f1ff;
+        }
+        
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+        
+        input[type="file"] {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+        
+        .file-input-button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 0.75rem 2rem;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+            display: inline-block;
+        }
+        
+        .file-input-button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .file-name {
+            margin-top: 1rem;
+            color: #666;
+            font-size: 0.9rem;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 500px;
+            margin-top: 2rem;
+        }
+        
+        .info {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 1rem;
+            margin-bottom: 1.5rem;
+            border-radius: 4px;
+        }
+        
+        .info p {
+            color: #1565c0;
+            margin: 0.25rem 0;
+            font-size: 0.9rem;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .stat-card {
+            background: #f8f9fa;
+            padding: 1rem;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .stat-label {
+            color: #666;
+            font-size: 0.85rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .stat-value {
+            color: #333;
+            font-size: 1.5rem;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📊 CSV Data Plotter (Auto-Loading)</h1>
+        
+        <div class="info">
+            <p><strong>Instructions:</strong></p>
+            <p>• The page will automatically load and monitor "test_data.csv" (updates every 2 seconds)</p>
+            <p>• Or manually upload any CSV file with numeric values (one per line or comma-separated)</p>
+            <p>• X-axis will be automatically calculated as index × 0.16</p>
+            <p>• Y-axis will display your data values</p>
+        </div>
+        
+        <div class="upload-section">
+            <div class="file-input-wrapper">
+                <div class="file-input-button">Choose CSV File</div>
+                <input type="file" id="csvFile" accept=".csv,.txt">
+            </div>
+            <div class="file-name" id="fileName">No file selected</div>
+        </div>
+        
+        <div id="statsSection" style="display: none;">
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-label">Data Points</div>
+                    <div class="stat-value" id="dataPoints">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Min Value</div>
+                    <div class="stat-value" id="minValue">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Max Value</div>
+                    <div class="stat-value" id="maxValue">-</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-label">Average</div>
+                    <div class="stat-value" id="avgValue">-</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="chart-container">
+            <canvas id="dataChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let chart = null;
+        let lastFileContent = null;
+        let checkInterval = null;
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) {
+                console.log('No file selected');
+                return;
+            }
+            
+            console.log('File selected:', file.name);
+            document.getElementById('fileName').textContent = file.name;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                console.log('File loaded successfully');
+                const csvData = e.target.result;
+                console.log('CSV data:', csvData.substring(0, 100)); // Log first 100 chars
+                processAndPlotData(csvData);
+            };
+            reader.onerror = function(e) {
+                console.error('Error reading file:', e);
+                alert('Error reading file. Please try again.');
+            };
+            reader.readAsText(file);
+        }
+        
+        // Function to load test_data.csv automatically
+        async function loadTestData() {
+            try {
+                console.log('Loading test_data.csv...');
+                const response = await fetch('test_data.csv');
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const csvData = await response.text();
+                
+                // Check if content has changed
+                if (csvData !== lastFileContent) {
+                    console.log('File content changed or first load, updating chart...');
+                    lastFileContent = csvData;
+                    document.getElementById('fileName').textContent = 'test_data.csv (auto-loaded)';
+                    processAndPlotData(csvData);
+                } else {
+                    console.log('File content unchanged');
+                }
+            } catch (error) {
+                console.error('Error loading test_data.csv:', error);
+                document.getElementById('fileName').textContent = 'test_data.csv not found - please upload a file';
+            }
+        }
+        
+        // Start checking for file changes every 2 seconds
+        function startAutoReload() {
+            if (checkInterval) {
+                clearInterval(checkInterval);
+            }
+            
+            // Load immediately
+            loadTestData();
+            
+            // Then check every 2 seconds
+            checkInterval = setInterval(loadTestData, 2000);
+            console.log('Auto-reload started (checking every 2 seconds)');
+        }
+        
+        // Stop auto-reload
+        function stopAutoReload() {
+            if (checkInterval) {
+                clearInterval(checkInterval);
+                checkInterval = null;
+                console.log('Auto-reload stopped');
+            }
+        }
+        
+        // Also add event listener when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            const fileInput = document.getElementById('csvFile');
+            fileInput.addEventListener('change', handleFileUpload);
+            
+            // Automatically load test_data.csv on page load
+            startAutoReload();
+        });
+
+        function processAndPlotData(csvData) {
+            console.log('Processing CSV data...');
+            
+            // Parse CSV data - handle both comma-separated and newline-separated values
+            let values = [];
+            
+            // First, try splitting by newlines
+            let lines = csvData.trim().split(/\r?\n/);
+            console.log('Number of lines:', lines.length);
+            
+            lines.forEach((line, idx) => {
+                // Split each line by comma and process each value
+                let lineValues = line.split(',').map(v => v.trim()).filter(v => v !== '');
+                lineValues.forEach(val => {
+                    let num = parseFloat(val);
+                    if (!isNaN(num)) {
+                        values.push(num);
+                    } else {
+                        console.log('Skipping non-numeric value:', val);
+                    }
+                });
+            });
+            
+            console.log('Parsed values:', values);
+            console.log('Total values found:', values.length);
+            
+            if (values.length === 0) {
+                alert('No valid numeric data found in the CSV file. Please check your file format.');
+                return;
+            }
+            
+            // Create x-axis values (index * 0.16)
+            const xValues = values.map((_, index) => index * 0.16);
+            
+            // Update statistics
+            updateStats(values);
+            
+            // Plot the data
+            plotChart(xValues, values);
+            
+            console.log('Chart created successfully');
+        }
+
+        function updateStats(values) {
+            const min = Math.min(...values);
+            const max = Math.max(...values);
+            const avg = values.reduce((a, b) => a + b, 0) / values.length;
+            
+            document.getElementById('dataPoints').textContent = values.length;
+            document.getElementById('minValue').textContent = min.toFixed(2);
+            document.getElementById('maxValue').textContent = max.toFixed(2);
+            document.getElementById('avgValue').textContent = avg.toFixed(2);
+            document.getElementById('statsSection').style.display = 'block';
+        }
+
+        function plotChart(xValues, yValues) {
+            const ctx = document.getElementById('dataChart').getContext('2d');
+            
+            // Destroy existing chart if it exists
+            if (chart) {
+                chart.destroy();
+            }
+            
+            // Create data points
+            const data = xValues.map((x, i) => ({ x: x, y: yValues[i] }));
+            
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Data Values',
+                        data: data,
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: '#667eea',
+                        tension: 0.1,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                        },
+                        title: {
+                            display: true,
+                            text: 'CSV Data Visualization',
+                            font: {
+                                size: 16,
+                                weight: 'bold'
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            type: 'linear',
+                            title: {
+                                display: true,
+                                text: 'Time (ns)',
+                                font: {
+                                    size: 14,
+                                    weight: 'bold'
+                                }
+                            },
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.05)'
+                            }
+                        },
+                        y: {
+                            title: {
+                                display: true,
+                                text: 'Value',
+                                font: {
+                                    size: 14,
+                                    weight: 'bold'
+                                }
+                            },
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.05)'
+                            }
+                        }
+                    },
+                    interaction: {
+                        intersect: true,
+                        mode: 'index'
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
